@@ -1,6 +1,12 @@
 # Vizy
 
-A basic Next.js app using the App Router and TypeScript.
+Vizy is a design-generation workspace for turning a creative brief into a
+website concept. Choose a visual direction, color palette, typography, and
+reusable sections, then generate a live preview from the curated component
+library.
+
+The current preview generator runs in the browser and applies the selected
+preferences to a sample storefront. It does not connect to an AI service yet.
 
 ## Getting started
 
