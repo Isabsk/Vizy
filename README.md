@@ -1,12 +1,12 @@
 # Vizy
 
-Vizy is a design-generation workspace for turning a creative brief into a
-website concept. Choose a visual direction, color palette, typography, and
-reusable sections, then generate a live preview from the curated component
-library.
+Vizy is a creative studio for LinkedIn visuals. Choose a visual style, color
+palette, audience, and post format, then preview a single graphic or a
+swipeable carousel in a LinkedIn feed.
 
-The current preview generator runs in the browser and applies the selected
-preferences to a sample storefront. It does not connect to an AI service yet.
+Your preferences are saved in your browser and restored the next time you
+visit. The preview is a local design mockup and does not connect to an AI
+service or publish to LinkedIn.
 
 ## Getting started
 

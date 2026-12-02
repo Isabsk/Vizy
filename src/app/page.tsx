@@ -1,270 +1,206 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-type Palette = {
-  name: string;
-  colors: [string, string, string, string];
-  background: string;
-  foreground: string;
-  accent: string;
-  muted: string;
+type Style = "Editorial" | "Minimal" | "Bold";
+type Palette = "Moss & cream" | "Cobalt studio" | "Warm signal";
+type Format = "Single visual" | "Carousel";
+type Preferences = {
+  topic: string;
+  audience: string;
+  style: Style;
+  palette: Palette;
+  format: Format;
 };
 
-type Direction = "Soft minimal" | "Editorial" | "Playful";
-type FontPair = "Modern sans" | "Classic serif" | "Soft rounded";
-type Section = "Hero" | "Featured collection" | "Testimonials" | "Newsletter";
+const initialPreferences: Preferences = {
+  topic: "Small ideas can make a big difference.",
+  audience: "Creative founders",
+  style: "Editorial",
+  palette: "Moss & cream",
+  format: "Carousel",
+};
 
-const palettes: Palette[] = [
-  {
-    name: "Olive grove",
-    colors: ["#273d30", "#829477", "#dce3d6", "#f5f4ed"],
-    background: "#f5f4ed",
-    foreground: "#273d30",
-    accent: "#829477",
-    muted: "#dce3d6",
+function isPreferences(value: unknown): value is Preferences {
+  if (!value || typeof value !== "object") return false;
+  const saved = value as Record<string, unknown>;
+  return (
+    typeof saved.topic === "string" &&
+    typeof saved.audience === "string" &&
+    ["Editorial", "Minimal", "Bold"].includes(saved.style as string) &&
+    ["Moss & cream", "Cobalt studio", "Warm signal"].includes(saved.palette as string) &&
+    ["Single visual", "Carousel"].includes(saved.format as string)
+  );
+}
+
+const palettes: Record<Palette, { colors: string[]; background: string; ink: string; accent: string }> = {
+  "Moss & cream": {
+    colors: ["#203c32", "#8ca18a", "#d9dfcf", "#f4f0e5"],
+    background: "#f4f0e5",
+    ink: "#203c32",
+    accent: "#8ca18a",
   },
-  {
-    name: "Sunday peach",
-    colors: ["#593e37", "#d88c72", "#f1d8c8", "#fbf5ee"],
-    background: "#fbf5ee",
-    foreground: "#593e37",
-    accent: "#d88c72",
-    muted: "#f1d8c8",
+  "Cobalt studio": {
+    colors: ["#162d63", "#3267e3", "#a9c5ff", "#f0f3ff"],
+    background: "#f0f3ff",
+    ink: "#162d63",
+    accent: "#3267e3",
   },
-  {
-    name: "Midnight blue",
-    colors: ["#1e2d4a", "#6279a5", "#d4ddeb", "#f3f5f9"],
-    background: "#f3f5f9",
-    foreground: "#1e2d4a",
-    accent: "#6279a5",
-    muted: "#d4ddeb",
+  "Warm signal": {
+    colors: ["#4c2922", "#db704d", "#f4c7a6", "#fff1df"],
+    background: "#fff1df",
+    ink: "#4c2922",
+    accent: "#db704d",
   },
+};
+
+const styleDescriptions: Record<Style, string> = {
+  Editorial: "Thoughtful & refined",
+  Minimal: "Quiet & considered",
+  Bold: "Bright & confident",
+};
+
+const slides = [
+  { eyebrow: "A NOTE TO YOURSELF", title: "Small ideas can make a big difference.", copy: "The next big thing often starts with one small, brave step.", number: "01" },
+  { eyebrow: "START BEFORE YOU FEEL READY", title: "Make the first version. Then make it better.", copy: "Progress has a way of showing up after you begin.", number: "02" },
+  { eyebrow: "KEEP GOING", title: "Consistency is its own kind of magic.", copy: "A little bit, done often, adds up to a lot.", number: "03" },
+  { eyebrow: "PASS IT ON", title: "Good ideas get better when we share them.", copy: "Save this for the day you need a gentle nudge.", number: "04" },
 ];
-
-const sections: Section[] = [
-  "Hero",
-  "Featured collection",
-  "Testimonials",
-  "Newsletter",
-];
-
-const sectionIcons: Record<Section, string> = {
-  Hero: "▤",
-  "Featured collection": "▦",
-  Testimonials: "❞",
-  Newsletter: "✉",
-};
-
-const fontNames: Record<FontPair, string> = {
-  "Modern sans": "DM Sans",
-  "Classic serif": "Georgia",
-  "Soft rounded": "Trebuchet MS",
-};
-
-const initialPrompt =
-  "A calm, premium skincare shop inspired by slow mornings and botanical ingredients. Keep it warm, minimal, and easy to browse.";
 
 export default function Home() {
-  const [prompt, setPrompt] = useState(initialPrompt);
-  const [paletteName, setPaletteName] = useState(palettes[0].name);
-  const [direction, setDirection] = useState<Direction>("Soft minimal");
-  const [fontPair, setFontPair] = useState<FontPair>("Modern sans");
-  const [selectedSections, setSelectedSections] = useState<Section[]>([
-    "Hero",
-    "Featured collection",
-    "Testimonials",
-  ]);
-  const [generated, setGenerated] = useState({
-    prompt: initialPrompt,
-    paletteName: palettes[0].name,
-    direction: "Soft minimal" as Direction,
-    fontPair: "Modern sans" as FontPair,
-    sections: ["Hero", "Featured collection", "Testimonials"] as Section[],
-  });
-  const [generation, setGeneration] = useState(1);
-  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "error">(
-    "idle",
-  );
+  const [preferences, setPreferences] = useState(initialPreferences);
+  const [savedPreferences, setSavedPreferences] = useState(initialPreferences);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isReady, setIsReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
 
-  const activePalette =
-    palettes.find((palette) => palette.name === generated.paletteName) ??
-    palettes[0];
-  const previewStyle = {
-    "--preview-bg": activePalette.background,
-    "--preview-fg": activePalette.foreground,
-    "--preview-accent": activePalette.accent,
-    "--preview-muted": activePalette.muted,
-    "--preview-font": fontNames[generated.fontPair],
-  } as React.CSSProperties;
-  const isEditorial = generated.direction === "Editorial";
-  const isPlayful = generated.direction === "Playful";
-
-  function toggleSection(section: Section) {
-    setSelectedSections((current) =>
-      current.includes(section)
-        ? current.filter((item) => item !== section)
-        : [...current, section],
-    );
-  }
-
-  function generateDesign() {
-    setGenerated({
-      prompt,
-      paletteName,
-      direction,
-      fontPair,
-      sections: [...selectedSections],
-    });
-    setGeneration((current) => current + 1);
-  }
-
-  async function sharePreview() {
+  useEffect(() => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      setShareStatus("copied");
+      const saved = window.localStorage.getItem("vizy-design-preferences");
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (isPreferences(parsed)) {
+          setPreferences(parsed);
+          setSavedPreferences(parsed);
+        }
+      }
     } catch {
-      setShareStatus("error");
+      setStorageError(true);
+    }
+    setIsReady(true);
+  }, []);
+
+  const palette = palettes[savedPreferences.palette];
+  const slide = slides[activeSlide];
+  const isCarousel = savedPreferences.format === "Carousel";
+  const hasUnsavedChanges =
+    JSON.stringify(preferences) !== JSON.stringify(savedPreferences);
+
+  function updatePreference<K extends keyof Preferences>(key: K, value: Preferences[K]) {
+    setPreferences((current) => ({ ...current, [key]: value }));
+  }
+
+  function savePreferences() {
+    try {
+      window.localStorage.setItem("vizy-design-preferences", JSON.stringify(preferences));
+      setSavedPreferences(preferences);
+      setActiveSlide(0);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
     }
   }
 
-  const headline = isPlayful
-    ? "Good skin days,\nstarting here."
-    : isEditorial
-      ? "A little ritual.\nA lot of care."
-      : "Make room for\na slower kind of glow.";
+  function resetPreferences() {
+    try {
+      window.localStorage.setItem("vizy-design-preferences", JSON.stringify(initialPreferences));
+      setPreferences(initialPreferences);
+      setSavedPreferences(initialPreferences);
+      setActiveSlide(0);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <a aria-label="Vizy home" className="brand" href="#">
-          <span className="brand-mark" aria-hidden="true">
-            v
-          </span>
+          <span className="brand-mark">v</span>
           <span>vizy</span>
+          <span className="brand-divider" />
+          <span className="brand-product">Social studio</span>
         </a>
         <div className="topbar-center">
-          <span className="workspace-label">Untitled project</span>
-          <span className="save-status">
+          <span className="workspace-label">Your brand kit</span>
+          <span className={`save-status${isReady && !storageError && !hasUnsavedChanges ? " saved" : ""}`}>
             <span className="save-dot" />
-            All changes saved
+            {storageError
+              ? "Could not save preferences"
+              : !isReady
+                ? "Loading preferences"
+                : hasUnsavedChanges
+                  ? "Unsaved changes"
+                  : "Preferences saved"}
           </span>
         </div>
-        <div className="topbar-actions">
-          <button className="share-button" type="button" onClick={sharePreview}>
-            ↗{" "}
-            <span>
-              {shareStatus === "copied"
-                ? "Link copied"
-                : shareStatus === "error"
-                  ? "Copy unavailable"
-                  : "Share preview"}
-            </span>
-          </button>
-          <button
-            aria-label="User profile"
-            className="avatar"
-            type="button"
-          >
-            S
-          </button>
-        </div>
+        <a className="topbar-link" href="#preview">View preview <span aria-hidden="true">↗</span></a>
       </header>
 
       <div className="workspace">
-        <aside aria-label="Project navigation" className="rail">
-          <button aria-label="Design brief" className="rail-button active" type="button">
-            <span aria-hidden="true">✳</span>
-          </button>
-          <button aria-label="Components" className="rail-button" type="button">
-            <span aria-hidden="true">▦</span>
-          </button>
-          <button aria-label="Brand styles" className="rail-button" type="button">
-            <span aria-hidden="true">◉</span>
-          </button>
-          <div className="rail-spacer" />
-          <button aria-label="Help" className="rail-button" type="button">
-            <span aria-hidden="true">?</span>
-          </button>
-          <div className="rail-avatar">S</div>
-        </aside>
-
         <section aria-label="Design preferences" className="editor">
           <div className="editor-heading">
-            <div className="editor-heading-icon">✳</div>
-            <div>
-              <p className="eyebrow">YOUR CREATIVE STUDIO</p>
-              <h1>Let&apos;s make it yours.</h1>
-              <p className="intro">
-                Tell us what you&apos;re imagining. We&apos;ll find the right
-                pieces to bring it to life.
-              </p>
-            </div>
+            <p className="eyebrow"><span className="sparkle">✳</span> YOUR CREATIVE STUDIO</p>
+            <h1>Make your ideas<br />look like <em>you.</em></h1>
+            <p className="intro">Tell us how you like things to look. We’ll remember your style for every LinkedIn visual you make.</p>
           </div>
 
-          <div className="form-section prompt-section">
+          <div className="form-section">
             <div className="section-title-row">
-              <label className="section-title" htmlFor="design-prompt">
-                <span className="step-number">01</span>
-                Your idea
-              </label>
-              <span className="optional-label">START WITH A PROMPT</span>
+              <label className="section-title" htmlFor="topic"><span className="step-number">01</span> What are we sharing?</label>
+              <span className="optional-label">YOUR MESSAGE</span>
             </div>
             <textarea
-              id="design-prompt"
-              maxLength={500}
-              onChange={(event) => setPrompt(event.target.value)}
-              placeholder="What are you making? Tell us about the feeling, the people, the purpose..."
-              value={prompt}
+              id="topic"
+              maxLength={140}
+              onChange={(event) => updatePreference("topic", event.target.value)}
+              placeholder="The thought, lesson, or story behind your post..."
+              value={preferences.topic}
             />
-            <div className="prompt-footer">
-              <span>Be as specific or dreamy as you like</span>
-              <span>{prompt.length}/500</span>
-            </div>
-            <button
-              className="suggestion-chip"
-              type="button"
-              onClick={() =>
-                setPrompt(
-                  "A welcoming, sunlit studio for a neighborhood flower shop. A little whimsical, with room for seasonal bouquets and stories from the growers.",
-                )
-              }
-            >
-              <span aria-hidden="true">✦</span> Try an example
-            </button>
+            <div className="input-meta"><span>A starting point for your visual</span><span>{preferences.topic.length}/140</span></div>
           </div>
 
           <div className="form-section">
             <div className="section-title-row">
-              <h2 className="section-title">
-                <span className="step-number">02</span>
-                Set the mood
-              </h2>
-              <span className="optional-label">PICK A DIRECTION</span>
+              <label className="section-title" htmlFor="audience"><span className="step-number">02</span> Who is it for?</label>
             </div>
-            <div className="direction-options">
-              {(
-                [
-                  ["Soft minimal", "◌", "Calm & considered"],
-                  ["Editorial", "✳", "Bold & expressive"],
-                  ["Playful", "✿", "Bright & friendly"],
-                ] as [Direction, string, string][]
-              ).map(([name, icon, caption]) => (
+            <input
+              className="text-input"
+              id="audience"
+              onChange={(event) => updatePreference("audience", event.target.value)}
+              placeholder="e.g. Independent creators"
+              value={preferences.audience}
+            />
+          </div>
+
+          <div className="form-section">
+            <div className="section-title-row">
+              <h2 className="section-title"><span className="step-number">03</span> Pick your visual style</h2>
+            </div>
+            <div className="style-options">
+              {(["Editorial", "Minimal", "Bold"] as Style[]).map((style) => (
                 <button
-                  aria-pressed={direction === name}
-                  className={`direction-card${direction === name ? " selected" : ""}`}
-                  key={name}
-                  onClick={() => setDirection(name)}
+                  aria-pressed={preferences.style === style}
+                  className={`style-card ${style.toLowerCase()}${preferences.style === style ? " selected" : ""}`}
+                  key={style}
+                  onClick={() => updatePreference("style", style)}
                   type="button"
                 >
-                  <span className="direction-icon">{icon}</span>
-                  <span className="direction-name">{name}</span>
-                  <span className="direction-caption">{caption}</span>
-                  {direction === name && (
-                    <span aria-hidden="true" className="selected-check">
-                      ✓
-                    </span>
-                  )}
+                  <span className="style-art" aria-hidden="true"><i /><i /><i /></span>
+                  <span className="style-name">{style}</span>
+                  <span className="style-caption">{styleDescriptions[style]}</span>
+                  {preferences.style === style && <span className="selected-check" aria-hidden="true">✓</span>}
                 </button>
               ))}
             </div>
@@ -272,324 +208,135 @@ export default function Home() {
 
           <div className="form-section">
             <div className="section-title-row">
-              <h2 className="section-title">
-                <span className="step-number">03</span>
-                Choose your colors
-              </h2>
-              <button
-                className="text-button"
-                onClick={() => setPaletteName(palettes[0].name)}
-                type="button"
-              >
-                Reset
-              </button>
+              <h2 className="section-title"><span className="step-number">04</span> Choose your colors</h2>
             </div>
             <div className="palette-options">
-              {palettes.map((palette) => (
+              {(Object.keys(palettes) as Palette[]).map((name) => (
                 <button
-                  aria-label={`Use ${palette.name} color palette`}
-                  aria-pressed={paletteName === palette.name}
-                  className={`palette-card${paletteName === palette.name ? " selected" : ""}`}
-                  key={palette.name}
-                  onClick={() => setPaletteName(palette.name)}
-                  type="button"
-                >
-                  <span className="palette-swatches">
-                    {palette.colors.map((color) => (
-                      <span key={color} style={{ backgroundColor: color }} />
-                    ))}
-                  </span>
-                  <span className="palette-name">{palette.name}</span>
-                  {paletteName === palette.name && (
-                    <span aria-hidden="true" className="palette-check">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="form-section font-section">
-            <div className="section-title-row">
-              <h2 className="section-title">
-                <span className="step-number">04</span>
-                Find your type
-              </h2>
-            </div>
-            <div aria-label="Font pairings" className="font-options">
-              {(
-                [
-                  ["Modern sans", "Aa", "Clean & current"],
-                  ["Classic serif", "Aa", "A timeless touch"],
-                  ["Soft rounded", "Aa", "Warm & welcoming"],
-                ] as [FontPair, string, string][]
-              ).map(([name, sample, caption]) => (
-                <button
-                  aria-pressed={fontPair === name}
-                  className={`font-card${fontPair === name ? " selected" : ""}`}
+                  aria-pressed={preferences.palette === name}
+                  className={`palette-card${preferences.palette === name ? " selected" : ""}`}
                   key={name}
-                  onClick={() => setFontPair(name)}
+                  onClick={() => updatePreference("palette", name)}
                   type="button"
                 >
-                  <span className={`font-sample font-${name.toLowerCase().replace(" ", "-")}`}>
-                    {sample}
-                  </span>
-                  <span className="font-name">{name}</span>
-                  <span className="font-caption">{caption}</span>
+                  <span className="palette-swatches">{palettes[name].colors.map((color) => <i key={color} style={{ backgroundColor: color }} />)}</span>
+                  <span className="palette-name">{name}</span>
+                  {preferences.palette === name && <span className="palette-check" aria-hidden="true">✓</span>}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="form-section components-section">
+          <div className="form-section format-section">
             <div className="section-title-row">
-              <h2 className="section-title">
-                <span className="step-number">05</span>
-                Pick your building blocks
-              </h2>
-              <span className="optional-label">FROM OUR LIBRARY</span>
+              <h2 className="section-title"><span className="step-number">05</span> Where will it go?</h2>
             </div>
-            <p className="section-hint">
-              We&apos;ll arrange these into a layout that fits your idea.
-            </p>
-            <div className="component-options">
-              {sections.map((section) => (
+            <div className="format-options">
+              {(["Single visual", "Carousel"] as Format[]).map((format) => (
                 <button
-                  aria-pressed={selectedSections.includes(section)}
-                  className={`component-chip${selectedSections.includes(section) ? " selected" : ""}`}
-                  key={section}
-                  onClick={() => toggleSection(section)}
+                  aria-pressed={preferences.format === format}
+                  className={`format-card${preferences.format === format ? " selected" : ""}`}
+                  key={format}
+                  onClick={() => updatePreference("format", format)}
                   type="button"
                 >
-                  <span aria-hidden="true">{sectionIcons[section]}</span>
-                  {section}
-                  <span aria-hidden="true" className="chip-check">
-                    {selectedSections.includes(section) ? "✓" : "+"}
+                  <span aria-hidden="true" className={`format-icon ${format === "Carousel" ? "stack-icon" : ""}`}>
+                    {format === "Carousel" ? <><i /><i /><i /></> : <i />}
                   </span>
+                  <span><b>{format}</b><small>{format === "Carousel" ? "Swipeable LinkedIn slides" : "One polished post graphic"}</small></span>
+                  <span className="radio-dot" />
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="generate-wrap">
-            <button
-              className="generate-button"
-              disabled={!prompt.trim() || selectedSections.length === 0}
-              onClick={generateDesign}
-              type="button"
-            >
-              <span aria-hidden="true">✦</span>
-              Generate my design
-              <span aria-hidden="true" className="generate-arrow">
-                →
-              </span>
+          <div className="editor-footer">
+            <button className="save-button" onClick={savePreferences} type="button">
+              Save my preferences <span aria-hidden="true">→</span>
             </button>
-            <p className="generate-note">
-              Made from your brief and our curated design library
-            </p>
+            <button className="reset-button" onClick={resetPreferences} type="button">Reset to example</button>
           </div>
+          <p className="privacy-note"><span aria-hidden="true">◈</span> Your style is saved on this device and ready for your next post.</p>
         </section>
 
-        <section aria-label="Generated design preview" className="preview-area">
-          <div className="preview-toolbar">
-            <div className="preview-tabs">
-              <button className="preview-tab active" type="button">
-                <span aria-hidden="true">▧</span> Preview
-              </button>
-              <button className="preview-tab" type="button">
-                <span aria-hidden="true">⌘</span> Components
-              </button>
+        <section aria-label="LinkedIn visual preview" className="preview-area" id="preview">
+          <div className="preview-heading">
+            <div>
+              <p className="eyebrow">YOUR LINKEDIN PREVIEW</p>
+              <h2>A look that feels like you<span>.</span></h2>
             </div>
-            <div className="preview-tools">
-              <span className="preview-version">
-                {generation > 1 ? `Variation ${generation - 1}` : "First look"}
-              </span>
-              <span className="toolbar-divider" />
-              <button aria-label="Zoom out" className="zoom-button" type="button">
-                −
-              </button>
-              <span className="zoom-level">100%</span>
-              <button aria-label="Zoom in" className="zoom-button" type="button">
-                +
-              </button>
-              <button aria-label="Open full preview" className="expand-button" type="button">
-                ⛶
-              </button>
-            </div>
+            <span className="preview-badge"><span /> {isCarousel ? "CAROUSEL" : "SINGLE VISUAL"}</span>
           </div>
 
-          <div className="canvas">
-            <div className="browser-window">
-              <div className="browser-chrome">
-                <div className="browser-dots">
-                  <span />
-                  <span />
-                  <span />
-                </div>
-                <div className="address-bar">
-                  <span aria-hidden="true">⌑</span>
-                  littlefern.studio
-                </div>
-                <span className="browser-menu">···</span>
+          <div className="preview-layout">
+            <div className="linkedin-post">
+              <div className="post-author">
+                <div className="author-avatar">S</div>
+                <div className="author-meta"><b>Your name here</b><span>{savedPreferences.audience || "Your audience"} · 1st</span><span>Just now · <span aria-label="Visible to anyone">◎</span></span></div>
+                <span className="post-more" aria-hidden="true">···</span>
               </div>
-              <div className="storefront" style={previewStyle}>
-                <nav aria-label="Store navigation" className="store-nav">
-                  <span className="store-logo">little fern<span>®</span></span>
-                  <div className="store-links">
-                    <span>Shop all</span>
-                    <span>Our story</span>
-                    <span>Journal</span>
-                  </div>
-                  <div className="store-icons">
-                    <span aria-label="Search">⌕</span>
-                    <span aria-label="Shopping bag">♧</span>
-                  </div>
-                </nav>
-                {generated.sections.includes("Hero") && (
-                  <section className={`store-hero${isEditorial ? " editorial" : ""}${isPlayful ? " playful" : ""}`}>
-                    <div className="hero-copy">
-                      <span className="store-kicker">
-                        {isPlayful ? "A LITTLE JOY, EVERY DAY" : "GOOD THINGS TAKE TIME"}
-                      </span>
-                      <h2>{headline}</h2>
-                      <p>
-                        Thoughtful skincare, made with the good stuff from
-                        nature. A gentler routine starts right here.
-                      </p>
-                      <button className="shop-button" type="button">
-                        Explore the collection <span aria-hidden="true">→</span>
-                      </button>
-                      <div className="hero-footnote">
-                        <span className="tiny-sun">✳</span>
-                        Kind to your skin. Kinder to the planet.
-                      </div>
-                    </div>
-                    <div aria-label="Skincare product still life" className="hero-art" role="img">
-                      <span className="art-sun" />
-                      <span className="art-leaf leaf-one" />
-                      <span className="art-leaf leaf-two" />
-                      <span className="art-leaf leaf-three" />
-                      <div className="product-bottle">
-                        <span className="bottle-cap" />
-                        <span className="bottle-label">
-                          <span>little fern</span>
-                          <span>daily ritual</span>
-                          <span>face oil · 30 ml</span>
-                        </span>
-                      </div>
-                      <div className="product-jar">
-                        <span className="jar-lid" />
-                        <span className="jar-label">
-                          little fern
-                          <small>cloud cream</small>
-                        </span>
-                      </div>
-                      <span className="art-caption">plant powered, people loved</span>
-                    </div>
-                  </section>
-                )}
-                {generated.sections.includes("Featured collection") && (
-                  <section className="collection-section">
-                    <div className="collection-heading">
-                      <div>
-                        <span className="store-kicker">THE EVERYDAY EDIT</span>
-                        <h3>A few of our favourites</h3>
-                      </div>
-                      <span className="view-all">View all products <b>↗</b></span>
-                    </div>
-                    <div className="product-grid">
-                      {[
-                        ["Daily Dew", "Hydrating face serum", "$28", "product-one"],
-                        ["Cloud Cream", "The everyday moisturiser", "$34", "product-two"],
-                        ["Soft Focus", "Nourishing face oil", "$32", "product-three"],
-                      ].map(([name, description, price, className], index) => (
-                        <article className="product-card" key={name}>
-                          <div className={`product-image ${className}`}>
-                            <span className="product-badge">
-                              {index === 0 ? "BESTSELLER" : index === 1 ? "JUST LANDED" : "DAILY ESSENTIAL"}
-                            </span>
-                            <div className="mini-product">
-                              <span className="mini-cap" />
-                              <span className="mini-label">
-                                <b>little fern</b>
-                                <small>{name.toLowerCase()}</small>
-                              </span>
-                            </div>
-                            <button aria-label={`Add ${name} to bag`} className="add-product" type="button">
-                              +
-                            </button>
-                          </div>
-                          <div className="product-detail">
-                            <span>
-                              <b>{name}</b>
-                              <small>{description}</small>
-                            </span>
-                            <span>{price}</span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {generated.sections.includes("Testimonials") && (
-                  <section className="testimonial-section">
-                    <div className="testimonial-stars">★★★★★</div>
-                    <blockquote>
-                      “Finally, skincare that feels like a deep breath. My
-                      morning routine has become my favourite part of the day.”
-                    </blockquote>
-                    <span className="testimonial-byline">ELLA M. &nbsp;·&nbsp; VERIFIED CUSTOMER</span>
-                  </section>
-                )}
-                {generated.sections.includes("Newsletter") && (
-                  <section className="newsletter-section">
-                    <div>
-                      <span className="store-kicker">A NOTE FROM THE GARDEN</span>
-                      <h3>A little good in your inbox.</h3>
-                    </div>
-                    <div className="newsletter-form">
-                      <span>Your email address</span>
-                      <button type="button">Count me in →</button>
-                    </div>
-                  </section>
-                )}
-                <footer className="store-footer">
-                  <span className="store-logo">little fern<span>®</span></span>
-                  <span>Good for you, gentle on the earth.</span>
-                  <span>Instagram &nbsp; · &nbsp; Contact</span>
-                </footer>
+              <p className="post-copy">{savedPreferences.topic || "Your idea will appear here."} <span>#creativity&nbsp; #growth</span></p>
+              <div
+                className={`social-art ${savedPreferences.style.toLowerCase()}`}
+                style={{ "--art-bg": palette.background, "--art-ink": palette.ink, "--art-accent": palette.accent } as React.CSSProperties}
+              >
+                <div className="art-decoration decor-one" />
+                <div className="art-decoration decor-two" />
+                <div className="art-topline"><span className="art-logo"><i /> your brand</span><span>{isCarousel ? "A 4-PART SERIES" : "A THOUGHT TO KEEP"}</span></div>
+                <div className="art-content">
+                  <span className="art-eyebrow">{slide.eyebrow}</span>
+                  <h3>{isCarousel ? slide.title : savedPreferences.topic || slide.title}</h3>
+                  <p>{slide.copy}</p>
+                </div>
+                <div className="art-bottomline"><span>MAKE SOMETHING MEANINGFUL</span><span>{isCarousel ? slide.number : "V / 01"}</span></div>
+                <div className="art-orbit" aria-hidden="true"><i /><i /><i /></div>
               </div>
+              <div className="post-reactions"><span><i>♥</i><i>•</i><i>✦</i></span><span>24 comments · 3 reposts</span></div>
+              <div className="post-actions"><span>♡ Like</span><span>▤ Comment</span><span>↻ Repost</span><span>➤ Send</span></div>
             </div>
-            <div className="canvas-caption">
-              <span className="canvas-caption-dot" />
-              {generated.sections.length} building blocks
-              <span className="caption-divider">·</span>
-              {generated.direction}
-              <span className="caption-divider">·</span>
-              {generated.paletteName}
-            </div>
+            <aside className="preview-side">
+              <div className="slide-info">
+                <span className="slide-count">{isCarousel ? `SLIDE ${String(activeSlide + 1).padStart(2, "0")} / 04` : "POST FORMAT"}</span>
+                <h3>{isCarousel ? "Swipe to explore" : "Made for the feed"}</h3>
+                <p>{isCarousel ? "A focused, easy-to-follow story. Your saved look carries across every slide." : "One memorable idea, shaped in your signature style."}</p>
+                {isCarousel && (
+                  <div className="slide-controls">
+                    <button aria-label="Previous slide" disabled={activeSlide === 0} onClick={() => setActiveSlide((current) => current - 1)} type="button">←</button>
+                    <div className="slide-dots">{slides.map((item, index) => <button aria-label={`Show slide ${index + 1}`} aria-current={activeSlide === index} key={item.number} onClick={() => setActiveSlide(index)} type="button" />)}</div>
+                    <button aria-label="Next slide" disabled={activeSlide === slides.length - 1} onClick={() => setActiveSlide((current) => current + 1)} type="button">→</button>
+                  </div>
+                )}
+              </div>
+              <div className="saved-style-card">
+                <div className="saved-style-heading"><span className="saved-style-icon">✳</span><span><b>Your saved style</b><small>Applied to this design</small></span><span className="saved-check">✓</span></div>
+                <div className="saved-style-details"><span><i className={`style-dot ${savedPreferences.style.toLowerCase()}`} />{savedPreferences.style}</span><span><i className="color-dots">{palette.colors.slice(0, 3).map((color) => <b key={color} style={{ backgroundColor: color }} />)}</i>{savedPreferences.palette}</span></div>
+                <div className="saved-format"><span>FORMAT</span><b>{savedPreferences.format}</b></div>
+              </div>
+              <div className="tip-card"><span aria-hidden="true">✦</span><p><b>Built for LinkedIn</b><small>Clear, readable type and a square format that looks right in the feed.</small></p></div>
+            </aside>
           </div>
 
-          <div className="preview-insight">
-            <span className="insight-spark">✦</span>
-            <p>
-              <b>A little design note</b>
-              <span>
-                {generated.prompt.trim()
-                  ? `This ${generated.direction.toLowerCase()} direction pairs ${generated.paletteName.toLowerCase()} tones with a curated set of ${generated.sections.length} building blocks.`
-                  : "Add a few words about your idea and we’ll shape the design around it."}
-              </span>
-            </p>
-            <button
-              aria-label="Generate another variation"
-              className="refresh-button"
-              onClick={generateDesign}
-              type="button"
-            >
-              ↻
-            </button>
-          </div>
+          {isCarousel && (
+            <div className="carousel-strip">
+              <div className="strip-heading"><b>Your carousel</b><span>Tap a slide to preview it</span></div>
+              <div className="slide-thumbnails">
+                {slides.map((item, index) => (
+                  <button
+                    aria-label={`Preview slide ${index + 1}`}
+                    aria-pressed={activeSlide === index}
+                    className={`thumbnail${activeSlide === index ? " active" : ""}`}
+                    key={item.number}
+                    onClick={() => setActiveSlide(index)}
+                    style={{ "--art-bg": palette.background, "--art-ink": palette.ink, "--art-accent": palette.accent } as React.CSSProperties}
+                    type="button"
+                  >
+                    <span>{item.eyebrow}</span><b>{item.title}</b><i>{item.number}</i>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="preview-footnote"><span>✦</span> Preferences are saved for your next LinkedIn design.</div>
         </section>
       </div>
     </main>
